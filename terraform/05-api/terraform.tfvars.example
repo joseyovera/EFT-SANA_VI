@@ -1,0 +1,4 @@
+# Copia este archivo como terraform.tfvars cuando existan el ALB y Keycloak
+# (fase del clúster). Mientras estén vacíos, esas rutas no se crean.
+url_alb_publico = ""
+url_keycloak    = ""
