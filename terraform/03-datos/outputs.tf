@@ -55,5 +55,5 @@ output "tabla_copia_legado" {
 
 output "bucket_reportes" {
   description = "Bucket S3 de reportes"
-  value       = aws_s3_bucket.reportes.bucket
+  value       = terraform_data.bucket_reportes.output
 }
