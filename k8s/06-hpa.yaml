@@ -1,0 +1,25 @@
+# ------------------------------------------------------------
+# Escalado automático de pods - HPA (punto 3.2 de la propuesta)
+# Si el uso de CPU de "citas" supera el 50 %, Kubernetes crea más
+# copias (hasta 3). Cuando baja la carga, vuelve a 1.
+# Necesita metrics-server para medir la CPU de los pods.
+# ------------------------------------------------------------
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: citas
+  namespace: sanavi
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: citas
+  minReplicas: 1
+  maxReplicas: 3
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 50

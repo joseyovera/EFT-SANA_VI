@@ -1,0 +1,83 @@
+# ------------------------------------------------------------
+# Políticas de red con Calico (punto 4.4 de la propuesta)
+# Regla general: "todo cerrado, y se abre solo lo necesario".
+#
+#   Internet / intranet -> entrada (Nginx)     PERMITIDO
+#   entrada             -> microservicios      PERMITIDO
+#   cualquier otro pod  -> microservicios      BLOQUEADO
+#   integracion         -> sistema legado      PERMITIDO
+#   cualquier otro pod  -> sistema legado      BLOQUEADO
+# ------------------------------------------------------------
+
+# 1. Cierra todo el tráfico de entrada en el namespace sanavi
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: bloquear-todo
+  namespace: sanavi
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress"]
+---
+# 2. La puerta de entrada Nginx sí recibe tráfico (desde los balanceadores)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: permitir-entrada
+  namespace: sanavi
+spec:
+  podSelector:
+    matchLabels:
+      app: entrada
+  policyTypes: ["Ingress"]
+  ingress:
+    - ports:
+        - port: 80
+        - port: 8080
+---
+# 3. Los microservicios solo reciben tráfico desde la puerta de entrada
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: microservicios-solo-desde-entrada
+  namespace: sanavi
+spec:
+  podSelector:
+    matchLabels:
+      capa: microservicio
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: entrada
+---
+# 4. Cierra todo el tráfico de entrada en el namespace legado
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: bloquear-todo
+  namespace: legado
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress"]
+---
+# 5. Solo el microservicio de integración puede hablar con el legado
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: legado-solo-desde-integracion
+  namespace: legado
+spec:
+  podSelector:
+    matchLabels:
+      app: legado
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: sanavi
+          podSelector:
+            matchLabels:
+              app: integracion

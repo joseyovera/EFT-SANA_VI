@@ -1,0 +1,63 @@
+# ------------------------------------------------------------
+# Sistema legado (simulación de laboratorio)
+# En la realidad es el sistema antiguo de los hospitales. Aquí es un
+# contenedor que responde como si fuera ese sistema.
+# ------------------------------------------------------------
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: legado-config
+  namespace: legado
+data:
+  default.conf: |
+    server {
+        listen 80;
+        default_type application/json;
+        location = /salud { return 200 '{"estado":"ok"}\n'; }
+        location / {
+            return 200 '{"sistema":"legado","registro":"Ficha antigua del paciente 12345","formato":"sistema antiguo","pod":"$hostname"}\n';
+        }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: legado
+  namespace: legado
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: legado
+  template:
+    metadata:
+      labels:
+        app: legado
+    spec:
+      containers:
+        - name: legado
+          image: public.ecr.aws/nginx/nginx:stable-alpine
+          ports:
+            - containerPort: 80
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { cpu: 100m, memory: 64Mi }
+          volumeMounts:
+            - name: config
+              mountPath: /etc/nginx/conf.d
+      volumes:
+        - name: config
+          configMap:
+            name: legado-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: legado
+  namespace: legado
+spec:
+  selector:
+    app: legado
+  ports:
+    - port: 80
+      targetPort: 80

@@ -1,0 +1,303 @@
+# ------------------------------------------------------------
+# Microservicios de SanaVI (punto 2.2 de la propuesta)
+# Cada microservicio corre en su propio pod. En el laboratorio son
+# contenedores Nginx que responden en formato JSON como lo haría la
+# API real; en producción serían las imágenes del equipo subidas a ECR.
+#
+# El campo "pod" de cada respuesta muestra qué copia respondió:
+# así se ve el balanceo de carga y el escalado del HPA.
+# ------------------------------------------------------------
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: microservicio-plantilla
+  namespace: sanavi
+data:
+  default.conf.template: |
+    server {
+        listen 80;
+        default_type application/json;
+        location = /salud { return 200 '{"estado":"ok"}\n'; }
+        location / {
+            return 200 '{"servicio":"${SERVICIO}","funcion":"${FUNCION}","pod":"$hostname"}\n';
+        }
+    }
+---
+# Integración con sistemas legados: capa anticorrupción + Circuit Breaker.
+# Si el sistema legado no responde en 2 segundos, en vez de fallar
+# entrega una respuesta de respaldo (la copia en DynamoDB).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: integracion-config
+  namespace: sanavi
+data:
+  default.conf: |
+    server {
+        listen 80;
+        default_type application/json;
+        location = /salud { return 200 '{"estado":"ok"}\n'; }
+        location /legado/ {
+            proxy_pass http://legado.legado.svc.cluster.local/;
+            proxy_connect_timeout 2s;
+            proxy_read_timeout 3s;
+            proxy_intercept_errors on;
+            error_page 502 503 504 = @respaldo;
+        }
+        location @respaldo {
+            return 200 '{"servicio":"integracion","modo":"respaldo","detalle":"El sistema legado no responde. Circuit Breaker abierto: se responde con la copia de DynamoDB sanavi-copia-legado-jy"}\n';
+        }
+        location / {
+            return 200 '{"servicio":"integracion","funcion":"Integracion con sistemas legados","pod":"$hostname"}\n';
+        }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pacientes
+  namespace: sanavi
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: pacientes
+  template:
+    metadata:
+      labels:
+        app: pacientes
+        capa: microservicio
+    spec:
+      containers:
+        - name: pacientes
+          image: public.ecr.aws/nginx/nginx:stable-alpine
+          env:
+            - name: SERVICIO
+              value: "pacientes"
+            - name: FUNCION
+              value: "Pacientes e historia clinica"
+          ports:
+            - containerPort: 80
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { cpu: 100m, memory: 64Mi }
+          readinessProbe:
+            httpGet: { path: /salud, port: 80 }
+          volumeMounts:
+            - name: plantilla
+              mountPath: /etc/nginx/templates
+      volumes:
+        - name: plantilla
+          configMap:
+            name: microservicio-plantilla
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pacientes
+  namespace: sanavi
+spec:
+  selector:
+    app: pacientes
+  ports:
+    - port: 80
+      targetPort: 80
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: citas
+  namespace: sanavi
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: citas
+  template:
+    metadata:
+      labels:
+        app: citas
+        capa: microservicio
+    spec:
+      containers:
+        - name: citas
+          image: public.ecr.aws/nginx/nginx:stable-alpine
+          env:
+            - name: SERVICIO
+              value: "citas"
+            - name: FUNCION
+              value: "Agenda de citas medicas"
+          ports:
+            - containerPort: 80
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { cpu: 100m, memory: 64Mi }
+          readinessProbe:
+            httpGet: { path: /salud, port: 80 }
+          volumeMounts:
+            - name: plantilla
+              mountPath: /etc/nginx/templates
+      volumes:
+        - name: plantilla
+          configMap:
+            name: microservicio-plantilla
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: citas
+  namespace: sanavi
+spec:
+  selector:
+    app: citas
+  ports:
+    - port: 80
+      targetPort: 80
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inventario
+  namespace: sanavi
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: inventario
+  template:
+    metadata:
+      labels:
+        app: inventario
+        capa: microservicio
+    spec:
+      containers:
+        - name: inventario
+          image: public.ecr.aws/nginx/nginx:stable-alpine
+          env:
+            - name: SERVICIO
+              value: "inventario"
+            - name: FUNCION
+              value: "Inventario de farmacia e insumos"
+          ports:
+            - containerPort: 80
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { cpu: 100m, memory: 64Mi }
+          readinessProbe:
+            httpGet: { path: /salud, port: 80 }
+          volumeMounts:
+            - name: plantilla
+              mountPath: /etc/nginx/templates
+      volumes:
+        - name: plantilla
+          configMap:
+            name: microservicio-plantilla
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: inventario
+  namespace: sanavi
+spec:
+  selector:
+    app: inventario
+  ports:
+    - port: 80
+      targetPort: 80
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: facturacion
+  namespace: sanavi
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: facturacion
+  template:
+    metadata:
+      labels:
+        app: facturacion
+        capa: microservicio
+    spec:
+      containers:
+        - name: facturacion
+          image: public.ecr.aws/nginx/nginx:stable-alpine
+          env:
+            - name: SERVICIO
+              value: "facturacion"
+            - name: FUNCION
+              value: "Facturacion y pagos"
+          ports:
+            - containerPort: 80
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { cpu: 100m, memory: 64Mi }
+          readinessProbe:
+            httpGet: { path: /salud, port: 80 }
+          volumeMounts:
+            - name: plantilla
+              mountPath: /etc/nginx/templates
+      volumes:
+        - name: plantilla
+          configMap:
+            name: microservicio-plantilla
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: facturacion
+  namespace: sanavi
+spec:
+  selector:
+    app: facturacion
+  ports:
+    - port: 80
+      targetPort: 80
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: integracion
+  namespace: sanavi
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: integracion
+  template:
+    metadata:
+      labels:
+        app: integracion
+        capa: microservicio
+    spec:
+      containers:
+        - name: integracion
+          image: public.ecr.aws/nginx/nginx:stable-alpine
+          ports:
+            - containerPort: 80
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { cpu: 100m, memory: 64Mi }
+          readinessProbe:
+            httpGet: { path: /salud, port: 80 }
+          volumeMounts:
+            - name: config
+              mountPath: /etc/nginx/conf.d
+      volumes:
+        - name: config
+          configMap:
+            name: integracion-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: integracion
+  namespace: sanavi
+spec:
+  selector:
+    app: integracion
+  ports:
+    - port: 80
+      targetPort: 80

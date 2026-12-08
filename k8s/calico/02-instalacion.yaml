@@ -1,0 +1,19 @@
+# ------------------------------------------------------------
+# Calico - instalación (punto 4.4 de la propuesta)
+# Calico solo se encarga de las POLÍTICAS de red. La red de los pods
+# la sigue manejando el plugin de AWS (Amazon VPC CNI).
+#
+# Laboratorio: se desactiva el driver CSI de Calico para ahorrar
+# pods, porque cada nodo t2.small admite como máximo 11 pods.
+# ------------------------------------------------------------
+apiVersion: operator.tigera.io/v1
+kind: Installation
+metadata:
+  name: default
+spec:
+  kubernetesProvider: EKS
+  cni:
+    type: AmazonVPC
+  calicoNetwork:
+    bgp: Disabled
+  kubeletVolumePluginPath: None

@@ -4,7 +4,7 @@
 
 output "bucket_auditoria" {
   description = "Bucket donde CloudTrail guarda los registros"
-  value       = aws_s3_bucket.auditoria.bucket
+  value       = terraform_data.bucket_auditoria.output
 }
 
 output "guardduty_detector" {

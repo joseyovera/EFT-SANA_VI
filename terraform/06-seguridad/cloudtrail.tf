@@ -10,13 +10,33 @@
 data "aws_caller_identity" "actual" {}
 
 # ---------- Bucket donde CloudTrail guarda los registros ----------
-resource "aws_s3_bucket" "auditoria" {
-  bucket        = "sanavi-auditoria-${var.iniciales}-${data.aws_caller_identity.actual.account_id}"
-  force_destroy = true # laboratorio: permite borrarlo aunque tenga registros
+# Nota del laboratorio: igual que en la capa 03, el Learner Lab tiene
+# una SCP que prohíbe la lectura "GetBucketObjectLockConfiguration" que
+# hace el recurso aws_s3_bucket. Por eso el bucket se crea con la
+# AWS CLI desde Terraform. En producción se usaría aws_s3_bucket.
+locals {
+  nombre_bucket_auditoria = "sanavi-auditoria-${var.iniciales}-${data.aws_caller_identity.actual.account_id}"
+  arn_bucket_auditoria    = "arn:aws:s3:::${local.nombre_bucket_auditoria}"
+}
+
+resource "terraform_data" "bucket_auditoria" {
+  input = local.nombre_bucket_auditoria
+
+  # Crea el bucket solo si todavía no existe
+  provisioner "local-exec" {
+    command = "aws s3api head-bucket --bucket ${self.input} || aws s3api create-bucket --bucket ${self.input} --region us-east-1"
+  }
+
+  # Al destruir: vacía y borra el bucket (laboratorio)
+  provisioner "local-exec" {
+    when       = destroy
+    command    = "aws s3 rb s3://${self.input} --force"
+    on_failure = continue
+  }
 }
 
 resource "aws_s3_bucket_public_access_block" "auditoria" {
-  bucket = aws_s3_bucket.auditoria.id
+  bucket = terraform_data.bucket_auditoria.output
 
   block_public_acls       = true
   block_public_policy     = true
@@ -25,7 +45,7 @@ resource "aws_s3_bucket_public_access_block" "auditoria" {
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "auditoria" {
-  bucket = aws_s3_bucket.auditoria.id
+  bucket = terraform_data.bucket_auditoria.output
 
   rule {
     apply_server_side_encryption_by_default {
@@ -39,7 +59,7 @@ data "aws_iam_policy_document" "auditoria" {
   statement {
     sid       = "CloudTrailRevisaPermisos"
     actions   = ["s3:GetBucketAcl"]
-    resources = [aws_s3_bucket.auditoria.arn]
+    resources = [local.arn_bucket_auditoria]
 
     principals {
       type        = "Service"
@@ -50,7 +70,7 @@ data "aws_iam_policy_document" "auditoria" {
   statement {
     sid       = "CloudTrailEscribeRegistros"
     actions   = ["s3:PutObject"]
-    resources = ["${aws_s3_bucket.auditoria.arn}/AWSLogs/${data.aws_caller_identity.actual.account_id}/*"]
+    resources = ["${local.arn_bucket_auditoria}/AWSLogs/${data.aws_caller_identity.actual.account_id}/*"]
 
     principals {
       type        = "Service"
@@ -66,14 +86,14 @@ data "aws_iam_policy_document" "auditoria" {
 }
 
 resource "aws_s3_bucket_policy" "auditoria" {
-  bucket = aws_s3_bucket.auditoria.id
+  bucket = terraform_data.bucket_auditoria.output
   policy = data.aws_iam_policy_document.auditoria.json
 }
 
 # ---------- El registro de auditoría ----------
 resource "aws_cloudtrail" "sanavi" {
   name           = "sanavi-auditoria-${var.iniciales}"
-  s3_bucket_name = aws_s3_bucket.auditoria.id
+  s3_bucket_name = terraform_data.bucket_auditoria.output
 
   include_global_service_events = true
   is_multi_region_trail         = false

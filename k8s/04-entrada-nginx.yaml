@@ -1,0 +1,133 @@
+# ------------------------------------------------------------
+# Puerta de entrada Nginx (puntos 2.1 y 2.3 de la propuesta)
+# Recibe las peticiones y las envía al microservicio que corresponde.
+#
+# Tiene DOS puertas, igual que la propuesta tiene dos balanceadores:
+#   puerto 80   -> PÚBLICA (pacientes): solo pacientes, citas y login
+#   puerto 8080 -> INTERNA (intranet del personal): todos los servicios
+#
+# Laboratorio: la propuesta usa ALB (AWS Load Balancer Controller),
+# que necesita crear roles IAM propios (no permitido en el Learner Lab).
+# Aquí cada puerta se publica con un Service tipo LoadBalancer (NLB).
+# ------------------------------------------------------------
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: entrada-config
+  namespace: sanavi
+data:
+  default.conf: |
+    # DNS interno de Kubernetes (para Keycloak, que se instala después)
+    resolver kube-dns.kube-system.svc.cluster.local valid=10s;
+
+    # ---------- Puerta PÚBLICA: portal de pacientes ----------
+    server {
+        listen 80;
+        default_type application/json;
+
+        location = / {
+            return 200 '{"sanavi":"Portal de pacientes","rutas":["/pacientes/","/citas/","/auth/"]}\n';
+        }
+        location = /salud { return 200 '{"estado":"ok"}\n'; }
+        location /pacientes/ { proxy_pass http://pacientes.sanavi.svc.cluster.local/; }
+        location /citas/     { proxy_pass http://citas.sanavi.svc.cluster.local/; }
+        location /auth/ {
+            set $keycloak http://keycloak.sanavi.svc.cluster.local:8080;
+            proxy_pass $keycloak;
+            proxy_set_header Host $host;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+        # Lo que no es para pacientes, no existe en esta puerta
+        location / { return 404 '{"error":"Ruta no disponible en el portal de pacientes"}\n'; }
+    }
+
+    # ---------- Puerta INTERNA: intranet del personal ----------
+    server {
+        listen 8080;
+        default_type application/json;
+
+        location = / {
+            return 200 '{"sanavi":"Intranet del personal","rutas":["/pacientes/","/citas/","/inventario/","/facturacion/","/integracion/","/auth/"]}\n';
+        }
+        location /pacientes/   { proxy_pass http://pacientes.sanavi.svc.cluster.local/; }
+        location /citas/       { proxy_pass http://citas.sanavi.svc.cluster.local/; }
+        location /inventario/  { proxy_pass http://inventario.sanavi.svc.cluster.local/; }
+        location /facturacion/ { proxy_pass http://facturacion.sanavi.svc.cluster.local/; }
+        location /integracion/ { proxy_pass http://integracion.sanavi.svc.cluster.local/; }
+        location /auth/ {
+            set $keycloak http://keycloak.sanavi.svc.cluster.local:8080;
+            proxy_pass $keycloak;
+            proxy_set_header Host $host;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: entrada
+  namespace: sanavi
+spec:
+  replicas: 2 # dos copias: si una falla, la otra sigue atendiendo
+  selector:
+    matchLabels:
+      app: entrada
+  template:
+    metadata:
+      labels:
+        app: entrada
+    spec:
+      containers:
+        - name: nginx
+          image: public.ecr.aws/nginx/nginx:stable-alpine
+          ports:
+            - containerPort: 80
+            - containerPort: 8080
+          resources:
+            requests: { cpu: 20m, memory: 32Mi }
+            limits: { cpu: 200m, memory: 128Mi }
+          readinessProbe:
+            httpGet: { path: /salud, port: 80 }
+          volumeMounts:
+            - name: config
+              mountPath: /etc/nginx/conf.d
+      volumes:
+        - name: config
+          configMap:
+            name: entrada-config
+---
+# Balanceador PÚBLICO (internet) -> puerta de pacientes
+apiVersion: v1
+kind: Service
+metadata:
+  name: entrada-publica
+  namespace: sanavi
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-type: nlb
+spec:
+  type: LoadBalancer
+  selector:
+    app: entrada
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+---
+# Balanceador INTERNO (solo dentro de la VPC) -> intranet del personal
+# Sin VPN en el laboratorio: se accede con kubectl port-forward.
+apiVersion: v1
+kind: Service
+metadata:
+  name: entrada-interna
+  namespace: sanavi
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-type: nlb
+    service.beta.kubernetes.io/aws-load-balancer-internal: "true"
+spec:
+  type: LoadBalancer
+  selector:
+    app: entrada
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080

@@ -1,0 +1,18 @@
+# ------------------------------------------------------------
+# Espacios de nombres (namespaces)
+# sanavi : puerta de entrada Nginx + microservicios + Keycloak
+# legado : simulación del sistema antiguo de los hospitales
+# ------------------------------------------------------------
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sanavi
+  labels:
+    proyecto: sanavi
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: legado
+  labels:
+    proyecto: sanavi
