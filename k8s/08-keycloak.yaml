@@ -1,0 +1,101 @@
+# ------------------------------------------------------------
+# Keycloak: autenticación (puntos 3.6 y 4.2 de la propuesta)
+# Entrega el token JWT con OAuth2 y maneja los roles
+# medico, administrativo y paciente.
+#
+# Laboratorio: corre en modo desarrollo (start-dev), con su base de
+# datos interna. En producción usaría la base RDS de "Facturación y
+# Autenticación" y modo producción con HTTPS.
+#
+# La clave del administrador NO está en este archivo: se guarda en un
+# Secret de Kubernetes creado aparte (keycloak-admin).
+# ------------------------------------------------------------
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: keycloak-realm
+  namespace: sanavi
+data:
+  sanavi-realm.json: |
+    {
+      "realm": "sanavi",
+      "enabled": true,
+      "accessTokenLifespan": 300,
+      "roles": {
+        "realm": [
+          { "name": "medico" },
+          { "name": "administrativo" },
+          { "name": "paciente" }
+        ]
+      },
+      "clients": [
+        {
+          "clientId": "portal-sanavi",
+          "enabled": true,
+          "publicClient": true,
+          "directAccessGrantsEnabled": true,
+          "standardFlowEnabled": true,
+          "redirectUris": ["*"],
+          "webOrigins": ["*"]
+        }
+      ]
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak
+  namespace: sanavi
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: keycloak
+  template:
+    metadata:
+      labels:
+        app: keycloak
+        capa: microservicio # así la regla de Calico deja entrar solo desde Nginx
+    spec:
+      containers:
+        - name: keycloak
+          image: quay.io/keycloak/keycloak:26.0
+          args: ["start-dev", "--import-realm"]
+          env:
+            - name: KC_HTTP_RELATIVE_PATH
+              value: /auth
+            - name: KC_BOOTSTRAP_ADMIN_USERNAME
+              value: admin
+            - name: KC_BOOTSTRAP_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: keycloak-admin
+                  key: password
+          ports:
+            - containerPort: 8080
+          resources:
+            requests: { cpu: 100m, memory: 384Mi }
+            limits: { cpu: 1000m, memory: 768Mi }
+          readinessProbe:
+            tcpSocket: { port: 8080 }
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          volumeMounts:
+            - name: realm
+              mountPath: /opt/keycloak/data/import
+      volumes:
+        - name: realm
+          configMap:
+            name: keycloak-realm
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak
+  namespace: sanavi
+spec:
+  selector:
+    app: keycloak
+  ports:
+    - port: 8080
+      targetPort: 8080

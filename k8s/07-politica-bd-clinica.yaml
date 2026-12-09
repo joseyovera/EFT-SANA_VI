@@ -1,0 +1,33 @@
+# ------------------------------------------------------------
+# Política de red: base de datos clínica (punto 4.3 de la propuesta)
+# "solo el servicio de pacientes puede conectarse a la base de
+#  datos clínica"
+#
+# Las bases RDS viven en las subredes de datos (10.0.21.0/24 y
+# 10.0.22.0/24). Esta regla deja que todos los pods de sanavi salgan
+# a cualquier destino, MENOS a esas subredes. El único pod que queda
+# fuera de la regla es "pacientes", así que solo él llega a la base.
+#
+# Laboratorio: el microservicio de facturación es una simulación y no
+# usa base de datos. En producción tendría su propia regla hacia la
+# base de facturación.
+# ------------------------------------------------------------
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: bd-clinica-solo-pacientes
+  namespace: sanavi
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app
+        operator: NotIn
+        values: ["pacientes"]
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.21.0/24
+              - 10.0.22.0/24

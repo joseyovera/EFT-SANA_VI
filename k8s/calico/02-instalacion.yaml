@@ -1,5 +1,5 @@
 # ------------------------------------------------------------
-# Calico - instalación (punto 4.4 de la propuesta)
+# Calico - instalación (punto 4.3 de la propuesta)
 # Calico solo se encarga de las POLÍTICAS de red. La red de los pods
 # la sigue manejando el plugin de AWS (Amazon VPC CNI).
 #

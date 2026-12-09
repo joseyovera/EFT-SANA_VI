@@ -1,5 +1,5 @@
 # ------------------------------------------------------------
-# Microservicios de SanaVI (punto 2.2 de la propuesta)
+# Microservicios de SanaVI (punto 2.3 de la propuesta)
 # Cada microservicio corre en su propio pod. En el laboratorio son
 # contenedores Nginx que responden en formato JSON como lo haría la
 # API real; en producción serían las imágenes del equipo subidas a ECR.

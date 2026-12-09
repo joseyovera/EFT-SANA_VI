@@ -1,5 +1,5 @@
 # ------------------------------------------------------------
-# Escalado automático de pods - HPA (punto 3.2 de la propuesta)
+# Escalado automático de pods - HPA (punto 2.6 de la propuesta)
 # Si el uso de CPU de "citas" supera el 50 %, Kubernetes crea más
 # copias (hasta 3). Cuando baja la carga, vuelve a 1.
 # Necesita metrics-server para medir la CPU de los pods.

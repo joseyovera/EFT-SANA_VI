@@ -1,5 +1,5 @@
 # ------------------------------------------------------------
-# Políticas de red con Calico (punto 4.4 de la propuesta)
+# Políticas de red con Calico (punto 4.3 de la propuesta)
 # Regla general: "todo cerrado, y se abre solo lo necesario".
 #
 #   Internet / intranet -> entrada (Nginx)     PERMITIDO
