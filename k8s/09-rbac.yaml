@@ -1,0 +1,41 @@
+# ------------------------------------------------------------
+# RBAC: control de acceso al clúster (punto 4.3 de la propuesta)
+# "el RBAC define quién puede administrar cada parte del clúster"
+#
+# Rol de SOLO LECTURA para el equipo de soporte del hospital:
+#   PUEDE  ver pods, servicios, despliegues, el HPA y los logs
+#          del namespace sanavi
+#   NO PUEDE crear, modificar ni borrar nada, ni leer los secretos
+#
+# Se asigna al grupo "sanavi-soporte". En producción ese grupo se
+# conecta con los usuarios IAM del equipo mediante los accesos de EKS.
+# ------------------------------------------------------------
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: soporte-solo-lectura
+  namespace: sanavi
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "services", "endpoints", "configmaps"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["autoscaling"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: soporte-solo-lectura
+  namespace: sanavi
+subjects:
+  - kind: Group
+    name: sanavi-soporte
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: Role
+  name: soporte-solo-lectura
+  apiGroup: rbac.authorization.k8s.io
